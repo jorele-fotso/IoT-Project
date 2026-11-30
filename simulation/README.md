@@ -1,7 +1,26 @@
 # Simulation
 
 A web page that shows how the whole system behaves with 3 rooms, without any hardware or server.
-Open it in a browser (double-click). Nothing to install.
+Nothing to install: it opens in any web browser (Firefox, Chrome, Safari, Edge).
+
+## Open it in your browser
+
+**Easiest - one click:** [open the simulator](https://htmlpreview.github.io/?https://github.com/jorele-fotso/IoT-Project/blob/main/simulation/mabu_3room_simulator.html)
+
+GitHub shows only the code of an HTML file, not the page; this link displays the page instead.
+
+**If the link shows a blank page - download it (1 minute):**
+
+1. On GitHub, click `mabu_3room_simulator.html` in the file list above this text.
+2. Top right of the code, click the **Download raw file** button (arrow pointing down).
+3. Open your **Downloads** folder and double-click the file. It opens in your browser.
+   On a Mac, if it opens in the wrong app: right-click the file > **Open With** > Firefox or Safari.
+
+**If you already cloned the repository:** double-click `simulation/mabu_3room_simulator.html`.
+
+No server and no account are needed. With an Internet connection the page uses its normal fonts; offline it still works with the default fonts.
+
+## Files
 
 | File | Content |
 |---|---|
