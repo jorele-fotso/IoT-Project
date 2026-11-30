@@ -19,6 +19,16 @@ Carivo box (ESP32-S3 + sensors) --Wi-Fi/MQTT--> Mosquitto --> Telegraf --+--> In
 | Prometheus | Server health (CPU, memory, disk) and latest sensor values |
 | Grafana | Dashboards "Carivo - Rooms live" and "Carivo - Server health" |
 
+### From the sensor to the screen (latest version)
+
+1. **In the room.** The box (Adafruit Feather ESP32-S3) reads the SCD41 (CO2, temperature, humidity) and the SPS30 (dust) every 10 s, and the C1001 radar (presence, movement, fall) every 2 s.
+2. **Medication.** Each medication has a Bluetooth beacon. The nurse holds it close to the box (about 20 cm) and the box sends its MAC address.
+3. **Sending.** The box sends everything over Wi-Fi to Mosquitto (MQTT), on `carivo/room/N/...`. If it loses power, Mosquitto marks the room `offline`.
+4. **Translating.** Telegraf turns the room number into the resident name and the beacon MAC into the medication name, then writes to InfluxDB (history) and Prometheus (latest values and server health).
+5. **Showing.** Grafana shows the live rooms dashboard for the nurses, and a server health dashboard.
+
+Hardware: see `hardware/` (schematic, PCB, 3D-printed box). A browser simulation of the whole system is in `simulation/`.
+
 ## Start the server
 
 Needs Docker. On the test server, or any computer:
@@ -71,5 +81,40 @@ Each folder has its own README.
 | `firmware/` | ESP32 test sketches and main code | Abdul, Daniel, David, Jawad |
 | `hardware/` | Schematic, PCB, 3D-printed enclosure | Jawad, Daniel |
 | `docs/` | Overview, parts list, data format | All |
+| `simulation/` | 3-room browser simulation of the whole system | Jawad |
+
+## Who made what
+
+| Part | Made by |
+|---|---|
+| SCD41 (CO2, temperature, humidity) | Jawad |
+| C1001 mmWave radar | David |
+| SPS30 (dust) | Daniel |
+| Medication beacons (first RFID badges) | Abdul |
+| MQTT (Mosquitto) | Noé |
+| InfluxDB, Grafana, server | Jorèle |
+| Main schematic, PCB | Jawad (all helped on the schematics) |
+| 3D-printed box | Daniel, Jawad |
+| Documentation and presentation | Jawad |
+
+Project supervisor: Steven Macedo.
+
+## Project history
+
+| Date | What happened |
+|---|---|
+| 11 Oct 2026 | Repository created |
+| 12 Oct 2026 | Schematic Rev 1.0 reviewed by the supervisor (power, ESP32 symbol, SPS30 pins, radar choice, capacitors) |
+| 14 Oct 2026 | README with team and server info |
+| 19 Oct 2026 | Mosquitto, Telegraf and the data simulator added |
+| 20 Oct 2026 | PCB drawn in EasyEDA; modules plug into pin headers |
+| 21 Oct 2026 | Schematic Rev 1.2 with the Adafruit Feather ESP32-S3 |
+| 10 Nov 2026 | 3D-printed box started: ceiling version and wall version (35° bracket) |
+| 11 Nov 2026 | Medication RFID badges replaced by Bluetooth beacons; test sketches and main code for 3 rooms |
+| 16 Nov 2026 | PCB v2: all parts on the PCB, ready for JLCPCB assembly. No fan in the box (it would disturb the SPS30) |
+| 18 Nov 2026 | Pull request #2: MQTT and Telegraf merged |
+| 30 Nov 2026 | Product renamed **Carivo**; server reorganised (Telegraf, Prometheus, ready dashboards); firmware, hardware and docs folders added; KiCad and EasyEDA sources, box v3 to v5, parts list v2 and the simulator added |
+
+Still open: fall alert email to the nurse (only in the simulator so far), watchdog timer in the main code, "no movement for too long" alarm (proposed).
 
 Rules: never push to `main`; one branch and one reviewed pull request per change; English everywhere.
