@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MABU 3-room simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700;6..12,800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: bright, calm, friendly care-home nurse station; plain words, no jargon on the nurse side
+   IDEA: a bright test bench: the 3 rooms on top, the nurse station screen below, the technical wiring last
+   PICTURE: top-down room plans with the radar circle; big room status cards with clear words and colours
+   COLOUR and TYPE: white and sky, project turquoise #0093BD, soft green / amber / red status fields; Nunito Sans, JetBrains Mono for logs
+   LAYOUT: controls bar, rooms, nurse station (alarms, rooms, meds, trends, emails), technical part, agreed list */
+:root{color-scheme:light;--bg:#f3f9fc;--card:#fff;--ink:#17323d;--mute:#5d7480;--line:#d9e8ef;--acc:#0093BD;--accs:#e2f4fb;--ok:#239a57;--oks:#e4f6ec;--warn:#d98200;--warns:#fff2d9;--bad:#d7303f;--bads:#fde6e8;--blue:#3b6fd8;--blues:#e7eefc;--grey:#7a8a92;--greys:#eef2f4;--floor:#f6efe3;--wall:#506571;--bath:#e3f3f9}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Nunito Sans",system-ui,sans-serif;overflow-x:clip}
+h1{font-size:clamp(24px,3vw,34px);line-height:1.08;margin:0;font-weight:800;text-wrap:balance}
+h2{font-size:20px;margin:0 0 10px;font-weight:800}
+.band{padding:18px max(3vw,14px)}.wrap{max-width:1500px;margin:0 auto}
+button,select,input{font:inherit;color:inherit}
+button{min-height:36px;padding:6px 12px;border:1px solid var(--line);background:#fff;border-radius:999px;cursor:pointer;font-weight:600}
+button:hover{border-color:var(--acc);background:var(--accs)}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+button.warn{border-color:#f0b3b9;color:var(--bad)}button.warn.on{background:var(--bad);color:#fff;border-color:var(--bad)}
+button.big{min-height:44px;padding:8px 18px;font-size:15px}
+select{min-height:36px;border:1px solid var(--line);border-radius:10px;background:#fff;padding:4px 8px;font-size:15px}
+.top{position:sticky;top:0;z-index:5;background:linear-gradient(90deg,#e9f7fd,#f7fcff);border-bottom:1px solid var(--line)}
+.bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.clock{font:600 26px/1 "JetBrains Mono",monospace;color:var(--acc);font-variant-numeric:tabular-nums}
+.grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.grp>span{color:var(--mute);font-size:13px;margin-right:2px}
+.sub{color:var(--mute);font-size:13px}
+.rooms{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;box-shadow:0 2px 10px #0093bd10}
+.room h3{margin:0;font-size:17px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.room.sel{border-color:var(--acc);box-shadow:0 0 0 2px #0093bd40}
+.chip{font-size:12px;font-weight:700;padding:3px 10px;border-radius:99px;color:#fff;white-space:nowrap}
+svg.floor{width:100%;height:auto;display:block;margin:8px 0 4px;cursor:crosshair;user-select:none}
+.fl{fill:var(--floor)}.bath{fill:var(--bath)}.walls{fill:none;stroke:var(--wall);stroke-width:5}
+.furn{fill:#e4d6bf;stroke:#cdbb9c}.lbl{font:11px "Nunito Sans",sans-serif;fill:var(--mute)}
+.cov{fill:var(--acc);fill-opacity:.07;stroke:var(--acc);stroke-dasharray:5 4;stroke-width:1.5}.cov.seen{fill-opacity:.15}
+.dev{fill:var(--acc)}.res circle{fill:#8a5cc9}.res.fallen ellipse{fill:var(--bad)}.res .ring{fill:none;stroke:var(--bad);stroke-width:2}
+.nurse circle{fill:#1aa37a}.vis circle{fill:#9aa7ae}
+.real{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;margin:8px 0 6px}.tabs button{min-height:30px;padding:3px 12px;font-size:13px}
+.pane{display:none;flex-wrap:wrap;gap:6px;align-items:center}.pane.show{display:flex}.pane button{font-size:13px}
+.pane label{font-size:13px;display:flex;gap:6px;align-items:center}
+/* nurse station */
+.ns{background:#fff;border:1px solid var(--line);border-radius:22px;padding:18px;box-shadow:0 4px 24px #0093bd14}
+.nshead{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:flex-end;margin-bottom:14px}
+.nshead h2{font-size:clamp(22px,2.4vw,30px);margin:0}
+.alarm{border-radius:16px;padding:14px 16px;margin-bottom:10px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center}
+.alarm .ic{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;color:#fff;font:800 26px/1 "Nunito Sans"}
+.alarm b.t{font-size:clamp(18px,2vw,24px);display:block;line-height:1.15}
+.alarm .steps{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;margin-top:4px}
+.alarm .steps span{white-space:nowrap}
+.a-red{background:var(--bads);border:2px solid var(--bad)}.a-red .ic{background:var(--bad)}
+.a-amb{background:var(--warns);border:2px solid var(--warn)}.a-amb .ic{background:var(--warn)}
+.a-ok{background:var(--oks);border:1px solid #bfe6cf}.a-ok .ic{background:var(--ok)}
+.pulse{animation:pu 1.2s infinite}@keyframes pu{50%{box-shadow:0 0 0 8px #d7303f22}}
+.rc{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:6px 0 14px}
+.rcard{border:1px solid var(--line);border-radius:16px;padding:12px;background:#fbfdfe}
+.rcard .nm{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.rcard .nm b{font-size:18px}.rcard .nm small{color:var(--mute);font-size:13px;white-space:nowrap}
+.state{border-radius:12px;padding:10px 12px;margin:8px 0;font-weight:800;font-size:19px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.state small{font-weight:600;font-size:13px}
+.s-ok{background:var(--oks);color:var(--ok)}.s-bad{background:var(--bad);color:#fff}.s-blue{background:var(--blues);color:var(--blue)}.s-grey{background:var(--greys);color:var(--grey)}.s-warn{background:var(--warns);color:var(--warn)}
+.air{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.at{border-radius:10px;padding:6px 9px;font-size:13px;line-height:1.3}
+.at b{display:block;font-size:15px}.at span{white-space:nowrap}
+.medl{font-size:13px;color:var(--mute);margin-top:8px}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.box{border:1px solid var(--line);border-radius:16px;padding:12px;background:#fff}
+.box h3{margin:0 0 8px;font-size:16px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}th{color:var(--mute);font-weight:700;font-size:13px}
+.tbl{max-height:230px;overflow:auto}
+.charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+.fig{position:relative;height:180px}.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.leg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;margin-top:4px;color:var(--mute)}.leg i{display:inline-block;width:14px;height:4px;border-radius:2px;margin-right:5px;vertical-align:middle}
+.mail{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;background:#fbfdfe;font-size:14px}
+.mail .hd{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.mail .to{color:var(--mute);font-size:13px}.mail p{margin:6px 0}
+.tag{font-size:11px;font-weight:800;padding:2px 8px;border-radius:99px;white-space:nowrap}
+.tag.r{background:var(--bads);color:var(--bad)}.tag.a{background:var(--warns);color:var(--warn)}.tag.g{background:var(--oks);color:var(--ok)}
+.mails{max-height:330px;overflow:auto}
+/* technical */
+.pipe{display:flex;flex-wrap:wrap;gap:6px;align-items:stretch}
+.node{flex:1 1 110px;border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:#f6fbfd;transition:box-shadow .2s}
+.node b{display:block;font-size:14px}.node small{color:var(--mute);font-size:12px;display:block}
+.node.p{box-shadow:0 0 0 2px var(--acc)}.node.down{opacity:.45;border-color:var(--bad)}
+.arrow{align-self:center;color:var(--mute)}
+.two{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:14px}
+#hw{width:100%;height:auto;display:block}
+#hw rect.bx{fill:#f6fbfd;stroke:var(--line);stroke-width:1.5}#hw rect.bx.bad{stroke:var(--bad);stroke-dasharray:5 3}
+#hw text{font:12px "Nunito Sans",sans-serif;fill:var(--ink)}#hw text.m{fill:var(--mute);font-size:11px}#hw text.st{font-weight:700}
+#hw .w{stroke:#cfe0e8;stroke-width:3;fill:none;transition:stroke .15s}#hw .w.on{stroke:var(--acc);stroke-width:4}#hw .w.cut{stroke:var(--bad);stroke-dasharray:4 4}
+#hw g.click{cursor:pointer}
+.log{height:300px;overflow:auto;background:#f4f9fb;border:1px solid var(--line);color:#244551;font:12px/1.45 "JetBrains Mono",monospace;padding:8px 10px;border-radius:12px;white-space:pre-wrap;word-break:break-all;margin:0}
+.log .e{color:var(--bad)}.log .m{color:#0a7fa5;font-weight:600}.log .s{color:#9a6400}
+ul.ag{margin:0;padding-left:18px}ul.ag li{margin:3px 0}
+textarea{width:100%;height:300px;font:12px/1.45 "JetBrains Mono",monospace;background:#f4f9fb;color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:8px}
+.ok{color:var(--ok);font-weight:700}.bad{color:var(--bad);font-weight:700}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);max-width:min(640px,92vw);background:#17323d;color:#fff;padding:10px 16px;border-radius:14px;font-size:14px;box-shadow:0 6px 24px #0003;opacity:0;pointer-events:none;transition:opacity .3s;z-index:9}
+#toast.show{opacity:1}
+@media(max-width:1100px){.rooms,.rc{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.two,.split{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.rooms,.rc,.charts{grid-template-columns:minmax(0,1fr)}.clock{font-size:20px}.top{position:static}.alarm{grid-template-columns:auto minmax(0,1fr)}.alarm>div:last-child{grid-column:1/-1}}
+@media(prefers-reduced-motion:reduce){.pulse{animation:none}.node{transition:none}}
+</style></head><body>
+
+<div class="top band"><div class="wrap bar">
+  <div><h1>MABU room monitor: 3-room simulation</h1><div class="sub">Modelled data, not measured. Same topics, payloads, data.json and thresholds as the project files.</div></div>
+  <div class="clock" id="clock">08:00:00</div>
+  <div class="grp"><span>Time</span><button id="pause">Pause</button><button data-sp="1">1×</button><button data-sp="10">10×</button><button data-sp="60">60×</button><button data-sp="300">300×</button><button id="skip">+30 min</button></div>
+  <div class="grp"><span>Scenarios</span>
+    <button data-sc="fallnoreact">Fall, nobody reacts (R2)</button><button data-sc="fallseen">Fall, nurse reacts (R1)</button><button data-sc="fallbath">Fall in bathroom (R1)</button><button data-sc="badair">Bad air (R3)</button><button data-sc="medround">Med round</button><button data-sc="power">Power cut (R1)</button><button data-sc="freeze">Freeze → watchdog (R2)</button><button data-sc="reset">Reset</button></div>
+  <div class="grp"><span>Global</span><button id="auto" class="on">Residents move alone</button><button id="broker">Stop Mosquitto</button></div>
+</div></div>
+
+<div class="band"><div class="wrap"><div class="rooms" id="rooms"></div></div></div>
+
+<div class="band" style="padding-top:0"><div class="wrap ns">
+  <div class="nshead"><div><h2>Nurse station</h2><div class="sub">What the nurses see. Updates every 5 seconds.</div></div><div class="grp"><span>Trends</span><select id="range"><option value="900">Last 15 minutes</option><option value="3600">Last 1 hour</option><option value="10800">Last 3 hours</option></select><span class="sub" id="refr"></span></div></div>
+  <div id="alarms"></div>
+  <div class="rc" id="rcards"></div>
+  <div class="split">
+    <div class="box"><h3>Emails sent</h3><div class="mails" id="mails"></div></div>
+    <div class="box"><h3>Medication given today</h3><div class="tbl"><table><thead><tr><th>Time</th><th>Room</th><th>Resident</th><th>Medication</th></tr></thead><tbody id="medt"></tbody></table></div>
+      <h3 style="margin-top:14px">Fall alarms history</h3><div class="tbl"><table><thead><tr><th>Start</th><th>Room</th><th>Who was told</th><th>Reaction</th></tr></thead><tbody id="hist"></tbody></table></div></div>
+  </div>
+  <div class="charts">
+    <div class="box"><h3>CO2 <span class="sub">green band = fresh air (under 1000 ppm)</span></h3><div class="fig"><canvas id="ch-co2"></canvas></div><div class="leg" id="lg-co2"></div></div>
+    <div class="box"><h3>Dust PM2.5 <span class="sub">green band = clean (under 15 µg/m³)</span></h3><div class="fig"><canvas id="ch-pm25"></canvas></div><div class="leg" id="lg-pm25"></div></div>
+    <div class="box"><h3>Temperature <span class="sub">green band = comfortable (19–26 °C)</span></h3><div class="fig"><canvas id="ch-temp"></canvas></div><div class="leg" id="lg-temp"></div></div>
+    <div class="box"><h3>Humidity <span class="sub">green band = good (30–60 %)</span></h3><div class="fig"><canvas id="ch-hum"></canvas></div><div class="leg" id="lg-hum"></div></div>
+  </div>
+</div></div>
+
+<div class="band" style="padding-top:0"><div class="wrap two">
+  <div class="card">
+    <h2>Data path</h2>
+    <div class="pipe">
+      <div class="node" id="n-dev"><b>3 × Feather ESP32-S3</b><small id="c-dev">room_monitor.ino</small></div><span class="arrow">→</span>
+      <div class="node" id="n-broker"><b>Mosquitto :1883</b><small id="c-broker">0 messages</small></div><span class="arrow">→</span>
+      <div class="node" id="n-bridge"><b>bridge.py</b><small>reads data.json</small></div><span class="arrow">→</span>
+      <div class="node" id="n-influx"><b>InfluxDB :8086</b><small id="c-influx">0 points</small></div>
+      <div class="node" id="n-mail"><b>Fall alert email</b><small id="c-mail">0 emails</small></div>
+      <div class="node" id="n-graf"><b>Dashboard :3000</b><small>Nurse station</small></div>
+    </div>
+    <h2 style="margin-top:14px">Device of <span id="hwname">room 1</span> <span class="sub">(click a sensor to unplug it)</span></h2>
+    <svg id="hw" viewBox="0 0 580 270" role="img" aria-label="Wiring of the selected device"></svg>
+  </div>
+  <div class="card">
+    <div class="tabs" id="logtabs"><button data-l="serial" class="on">Serial monitor (115200)</button><button data-l="mqtt">mosquitto_sub -t "mabu/#" -v</button><button data-l="bridge">bridge.py</button>
+    <label class="sub" style="display:flex;gap:6px;align-items:center;margin-left:auto"><input type="checkbox" id="hideradar"> hide radar lines</label></div>
+    <pre class="log" id="log"></pre>
+    <div class="sub" style="margin-top:6px">Radar every 2 s, air every 10 s, beacon scan every 1 s (config.h). The serial monitor shows the selected room.</div>
+  </div>
+</div></div>
+
+<div class="band" style="padding-top:0"><div class="wrap two">
+  <div class="card"><h2>What this simulation follows</h2>
+  <ul class="ag">
+    <li>One box per room: Feather ESP32-S3 (5477) + SCD41 (5190) + SPS30 + C1001 radar (SEN0623), USB-C 5 V.</li>
+    <li>PCB v2: AMS1117 5 → 3.3 V on the PCB, R1/R2 4.7 kΩ pull-ups, C3 = 22 µF (C59461). DC-DC module only for breadboard tests.</li>
+    <li>Radar on the ceiling at 2.7 m in fall mode, above the bed-to-door path: about a 4 m circle (dashed). No breathing in this mode.</li>
+    <li>Medication = BLE beacons: RSSI ≥ −55 dBm, same beacon once per 60 s, iBeacon only.</li>
+    <li>Watchdog 30 s (WATCHDOG_S). No fan, no LED, no buzzer. Box v5. MQTT without password (classroom only).</li>
+    <li><b>New:</b> fall → email to the nurse in charge of the room. No reaction within 10 min → email to every nurse of that sector. Reaction = "I'm going" on the dashboard or in the email.</li>
+  </ul>
+  <h2 style="margin-top:12px">Still open</h2>
+  <ul class="ag">
+    <li>The fall email is only in this simulation: bridge.py and the real dashboard still need it.</li>
+    <li>The room_monitor.ino saved in the project has no watchdog yet: replace it with the 16 Nov version.</li>
+    <li>Set C3 to 22 µF in both schematics.</li>
+    <li>"No movement for too long" alarm: proposed, not agreed. The bathroom fall shows why it would help.</li>
+  </ul></div>
+  <div class="card"><h2>data.json <span class="sub">(read on every message: edit nurses, sectors, names live)</span></h2>
+  <textarea id="data" spellcheck="false"></textarea><div class="sub" id="datast"></div></div>
+</div></div>
+<div id="toast"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CFG={AIR:10,RADAR:2,RSSI_MIN:-55,COOL:60,WDT:30,FALL_T:5,KEEP:60,R:2.0,H:2.7};
+const SC=56,RW=5,RD=4,DEV={x:2.8,y:2.2};
+const SPOT={bed:{x:4.15,y:1.25,st:'sleep'},chair:{x:4.1,y:3.35,st:'sit'},bath:{x:0.75,y:0.8,st:'stand'},table:{x:2.2,y:3.0,st:'stand'},window:{x:2.6,y:0.45,st:'stand'},out:{x:0.6,y:4.6,st:'out'}};
+const UNKNOWN='ff:ee:dd:cc:bb:99';
+let dataText=`{
+  "_help": "Edit this file to add rooms, residents, nurses and medications. Save it: the bridge reads it again automatically.",
+
+  "alerts": { "escalate_after_min": 10 },
+
+  "nurses": {
+    "anna":  { "name": "Nurse Anna",  "email": "anna@carehome.example",  "sector": "A" },
+    "ben":   { "name": "Nurse Ben",   "email": "ben@carehome.example",   "sector": "A" },
+    "clara": { "name": "Nurse Clara", "email": "clara@carehome.example", "sector": "B" },
+    "dina":  { "name": "Nurse Dina",  "email": "dina@carehome.example",  "sector": "B" }
+  },
+
+  "rooms": {
+    "1": { "resident": "Resident 1", "sector": "A", "nurse": "anna" },
+    "2": { "resident": "Resident 2", "sector": "A", "nurse": "ben" },
+    "3": { "resident": "Resident 3", "sector": "B", "nurse": "clara" }
+  },
+
+  "medications": {
+    "aa:bb:cc:dd:ee:01": { "name": "Medication A" },
+    "aa:bb:cc:dd:ee:02": { "name": "Medication B" },
+    "aa:bb:cc:dd:ee:03": { "name": "Medication C" }
+  }
+}`;
+function readData(){try{const d=JSON.parse(dataText);const meds={};for(const[k,v]of Object.entries(d.medications||{}))meds[k.toLowerCase()]=v;
+  return{ok:true,rooms:d.rooms||{},meds,nurses:d.nurses||{},esc:((d.alerts||{}).escalate_after_min??10)*60}}catch(e){return{ok:false,rooms:{},meds:{},nurses:{},esc:600}}}
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const noise=()=>Math.random()+Math.random()+Math.random()-1.5;
+const hms=t=>{t=Math.floor(t)%86400;return[t/3600|0,(t/60|0)%60,t%60].map(n=>String(n).padStart(2,'0')).join(':')};
+const hm=t=>hms(t).slice(0,5);
+const dur=s=>{s=Math.max(0,Math.round(s));return(s/60|0)+':'+String(s%60).padStart(2,'0')};
+
+const sim={t:8*3600,speed:10,paused:false,auto:true,brokerUp:true,msgs:0,points:0};
+const db={air:[],radar:[],status:[],med:[]};
+const logs={mqtt:[],bridge:[]};
+let alarms=[],mails=[];
+let rooms=[],selected=0,logTab='serial';
+
+function mkRoom(id,o){return{id,
+  env:{co2:o.co2,temp:o.temp,hum:o.hum,fine:o.pm,coarse:1.5,smoke:0,dust:0,shower:0},
+  win:false,heat:true,set:21,visitors:0,box:false,med:'aa:bb:cc:dd:ee:0'+id,
+  res:{x:4.1,y:3.35,tx:4.1,ty:3.35,st:'sit',after:'sit',fallAt:0,next:sim.t+rnd(40,120)},
+  nurse:null,lastRssi:null,
+  dev:{power:true,wifi:true,frozen:false,frozenAt:0,phase:'boot',bootAt:sim.t,stage:0,stageAt:sim.t+rnd(1.5,2.5),next:sim.t,
+    conn:{scd:true,sps:true,radar:true},ok:{scd:false,sps:false,radar:false},mqtt:false,lastTry:-99,lastAir:0,lastRadar:0,
+    have:{scd:false,sps:false},v:{},sent:[],scdNext:0,scdS:null},
+  sess:{open:false,deadline:null},serial:[]}}
+function initRooms(){rooms=[mkRoom('1',{co2:620,temp:21.4,hum:41,pm:3}),mkRoom('2',{co2:880,temp:21.8,hum:45,pm:4}),mkRoom('3',{co2:540,temp:20.8,hum:38,pm:2.5})];
+  Object.assign(rooms[1].res,{x:4.15,y:1.25,tx:4.15,ty:1.25,st:'sleep'})}
+initRooms();
+
+/* ---------- logs ---------- */
+function push(a,l,max=400){a.push(l);if(a.length>max)a.splice(0,a.length-max)}
+function ser(r,txt,cls){push(r.serial,{t:sim.t,txt,cls})}
+function mlog(topic,p){push(logs.mqtt,{t:sim.t,txt:topic+' '+p,radar:topic.endsWith('/radar'),cls:topic.endsWith('status')?'s':''})}
+function blog(txt,cls){push(logs.bridge,{t:sim.t,txt,cls})}
+const pulses={};function pulse(id){pulses[id]=performance.now()}
+const flashes={};function flash(id){flashes[id]=performance.now()}
+
+/* ---------- broker + bridge ---------- */
+function brokerPub(topic,p){if(!sim.brokerUp)return;sim.msgs++;mlog(topic,p);pulse('n-broker');bridge(topic,p)}
+function write(kind,tags,f){db[kind].push({t:sim.t,room:tags.room,res:tags.resident,med:tags.medication,f});sim.points++;pulse('n-influx')}
+function bridge(topic,p){
+  if(topic.endsWith('/med_event'))return;pulse('n-bridge');
+  const d=readData();if(!d.ok){blog('Error with message on '+topic+' : data.json is not valid JSON','e');return}
+  const s=topic.split('/');if(s.length!==4||s[0]!=='mabu'||s[1]!=='room')return;
+  const room=s[2],kind=s[3],resident=(d.rooms[room]||{}).resident||'unknown',tags={room,resident};
+  if(kind==='status'){write('status',tags,{online:p.trim()==='online'?1:0});return}
+  let v;try{v=JSON.parse(p)}catch(e){blog('Bad message on '+topic+' : '+p,'e');return}
+  if(kind==='air'){const f={};for(const k of['co2','temp','hum','pm1','pm25','pm4','pm10'])if(typeof v[k]==='number')f[k]=v[k];if(Object.keys(f).length)write('air',tags,f);return}
+  if(kind==='radar'){const f={};for(const k of['presence','movement','fall'])if(typeof v[k]==='number')f[k]=v[k];if(Object.keys(f).length){write('radar',tags,f);fallCheck(room,f.fall,d)}return}
+  if(kind==='med'){const mac=String(v.mac||'').toLowerCase();
+    if(!d.meds[mac]){blog('Unknown beacon '+mac+' in room '+room+' (add it to data.json if it is a medication)','e');return}
+    const name=d.meds[mac].name;blog('MEDICATION: '+name+' given to '+resident+' in room '+room,'m');
+    write('med',Object.assign({},tags,{medication:name}),{given:1,mac,rssi:v.rssi});
+    brokerPub('mabu/room/'+room+'/med_event',JSON.stringify({room,resident,medication:name,mac}))}
+}
+/* ---------- fall alerts (new part of the bridge) ---------- */
+const activeAlarm=room=>alarms.find(a=>a.room===room&&a.state!=='resolved');
+function sendMail(a,to,kind,d){const roomInfo=d.rooms[a.room]||{};const names=to.map(n=>n.name);
+  const subj=(kind==='first'?'FALL – Room ':'NO REACTION – Fall in Room ')+a.room+' ('+a.res+')';
+  const body=kind==='first'?`The radar detected a fall in room ${a.room} at ${hms(a.start)}. You are the nurse in charge of ${a.res}. Please go to the room and press "I'm going".`
+    :`Nobody has reacted to the fall in room ${a.room} for ${Math.round(d.esc/60)} minutes (since ${hms(a.start)}). All nurses of sector ${roomInfo.sector||'?'}: please go now.`;
+  const m={t:sim.t,id:mails.length+1,room:a.room,kind,to,subj,body};mails.push(m);a.told.push(...names.filter(n=>!a.told.includes(n)));
+  blog('EMAIL to '+to.map(n=>n.email).join(', ')+' : '+subj,'m');pulse('n-mail')}
+function fallCheck(room,fall,d){
+  const a=activeAlarm(room);
+  if(fall===1&&!a){const ri=d.rooms[room]||{};const n=d.nurses[ri.nurse];
+    const al={id:alarms.length+1,room,res:ri.resident||'unknown',sector:ri.sector||'?',start:sim.t,state:'open',told:[],ackBy:null,ackAt:null,escAt:null,end:null};alarms.push(al);
+    blog('FALL ALARM room '+room+' ('+al.res+')','e');
+    if(n&&n.email)sendMail(al,[n],'first',d);else blog('No nurse in charge for room '+room+' in data.json: nobody emailed','e');}
+  if(fall===0&&a){a.state=a.state==='open'||a.state==='escalated'?(a.ackBy?a.state:'resolved-noack'):a.state;a.end=sim.t;if(a.state!=='resolved-noack')a.state='resolved';else{a.state='resolved';a.noack=true}
+    blog('Fall alarm room '+room+' ended (radar: fall 0)')}
+}
+function alertCheck(){const d=readData();for(const a of alarms){if(a.state==='open'&&sim.t-a.start>=d.esc){a.state='escalated';a.escAt=sim.t;
+  const team=Object.values(d.nurses).filter(n=>n.sector===a.sector&&n.email);if(team.length)sendMail(a,team,'escalation',d);else blog('No nurses in sector '+a.sector,'e')}}}
+function ack(id,by){const a=alarms.find(x=>x.id===id);if(!a||a.state==='resolved'||a.ackBy)return;a.ackBy=by;a.ackAt=sim.t;a.state='ack';blog(by+' reacted to the fall in room '+a.room+' after '+dur(sim.t-a.start),'m');
+  const r=rooms.find(x=>x.id===a.room);if(r&&r.res.st==='fallen')callNurse(r,{task:'help'});refreshDash();uiRefresh()}
+
+function brokerCheck(){for(const r of rooms){const s=r.sess;if(s.open&&s.deadline!==null&&sim.t>=s.deadline){s.open=false;s.deadline=null;brokerPub('mabu/room/'+r.id+'/status','offline')}}}
+function linkLost(r){const d=r.dev;if(d.mqtt){d.mqtt=false;if(r.sess.open&&r.sess.deadline===null)r.sess.deadline=sim.t+CFG.KEEP*1.5}}
+
+/* ---------- device firmware model ---------- */
+function send(r,topic,txt){if(r.dev.mqtt){ser(r,topic+'  '+txt);brokerPub(topic,txt)}else ser(r,topic+'  '+txt+'   (not sent: MQTT offline)','e')}
+function reboot(r,why){const d=r.dev;linkLost(r);Object.assign(d,{phase:'boot',bootAt:sim.t,stage:0,stageAt:sim.t+2,frozen:false,ok:{scd:false,sps:false,radar:false},have:{scd:false,sps:false},sent:[],lastTry:-99});
+  ser(r,'ESP-ROM:esp32s3-20210327');ser(r,'rst:'+(why==='WDT'?'0xc (RTC_SW_CPU_RST)':'0x1 (POWERON)'),'s')}
+function bootStep(r){const d=r.dev,t=sim.t;if(t<d.stageAt)return;
+  if(d.stage===0){ser(r,'');ser(r,'MABU ROOM MONITOR - room '+r.id);d.stage=1}
+  else if(d.stage===1){d.ok.scd=d.conn.scd;ser(r,d.ok.scd?'SCD41 ok':'SCD41 NOT found',d.ok.scd?'':'e');d.ok.sps=d.conn.sps;ser(r,d.ok.sps?'SPS30 ok':'SPS30 NOT found',d.ok.sps?'':'e');ser(r,'Searching for the radar...');d.stage=2;d.stageAt=t+(d.conn.radar?1:6)}
+  else if(d.stage===2){d.ok.radar=d.conn.radar;ser(r,d.ok.radar?'Radar ok':'Radar NOT found',d.ok.radar?'':'e');ser(r,'Connecting to WiFi....');d.stage=3;d.stageAt=t+(d.wifi?2:20)}
+  else{ser(r,d.wifi?'WiFi connected, IP 192.168.1.1'+(10+ +r.id):'WiFi NOT connected yet (it keeps trying in the background)',d.wifi?'':'e');ser(r,'Beacon scanner ok');ser(r,'Watchdog on ('+CFG.WDT+' s)');d.phase='run';d.lastAir=t;d.lastRadar=t;d.scdNext=t+5}}
+function keepMqtt(r){const d=r.dev;if(!d.wifi){linkLost(r);return}if(d.mqtt){if(!sim.brokerUp)d.mqtt=false;return}
+  if(sim.t-d.lastTry<5)return;d.lastTry=sim.t;
+  if(!sim.brokerUp){ser(r,'Connecting to MQTT... failed, code -2','e');return}
+  ser(r,'Connecting to MQTT... connected');if(r.sess.open&&r.sess.deadline!==null)brokerPub('mabu/room/'+r.id+'/status','offline');
+  r.sess={open:true,deadline:null};d.mqtt=true;brokerPub('mabu/room/'+r.id+'/status','online')}
+const inCov=p=>Math.hypot(p.x-DEV.x,p.y-DEV.y)<=CFG.R;
+const visPos=i=>({x:3.55-0.4*(i%3),y:3.55-0.45*Math.floor(i/3),moving:false});
+function persons(r){const a=[],s=r.res;if(s.st!=='out')a.push({x:s.x,y:s.y,moving:s.st==='walk'});for(let i=0;i<r.visitors;i++)a.push(visPos(i));if(r.nurse)a.push({x:r.nurse.x,y:r.nurse.y,moving:r.nurse.ph!=='act'});return a}
+function radarNow(r){const ps=persons(r).filter(inCov),presence=ps.length?1:0,movement=!presence?0:(ps.some(p=>p.moving)?2:1),s=r.res;
+  return{presence,movement,fall:(s.st==='fallen'&&inCov(s)&&sim.t-s.fallAt>=CFG.FALL_T)?1:0}}
+function beacons(r){const b=[];if(r.nurse&&r.nurse.task==='med')b.push({mac:r.nurse.mac,x:r.nurse.x,y:r.nurse.y,z:r.nurse.hand});if(r.box)b.push({mac:r.boxMac,x:DEV.x+0.3,y:DEV.y+0.2,z:2.4});return b}
+function devLoop(r){const d=r.dev,t=sim.t;
+  if(d.phase==='off')return;if(d.phase==='boot'){bootStep(r);return}
+  if(d.frozen){if(t-d.frozenAt>=CFG.WDT){ser(r,'E (task_wdt): Task watchdog got triggered. loopTask did not reset the watchdog in time','e');ser(r,'Rebooting...','e');reboot(r,'WDT')}return}
+  keepMqtt(r);
+  if(d.ok.scd&&d.conn.scd&&t>=d.scdNext){d.scdNext=t+5;const e=r.env;d.scdS={co2:Math.max(400,Math.round(e.co2+noise()*12)),temp:+(e.temp+noise()*0.1).toFixed(1),hum:+(e.hum+noise()*0.6).toFixed(1)}}
+  if(t-d.lastAir>=CFG.AIR){d.lastAir=t;flash('w-i2c');
+    if(d.ok.scd&&d.conn.scd&&d.scdS){Object.assign(d.v,d.scdS);d.have.scd=true}
+    if(d.ok.sps&&d.conn.sps){const e=r.env,n=()=>1+noise()*0.06,f=e.fine,c=e.coarse;Object.assign(d.v,{pm1:+(0.75*f*n()).toFixed(1),pm25:+((f+0.1*c)*n()).toFixed(1),pm4:+((f+0.4*c)*n()).toFixed(1),pm10:+((f+c)*n()).toFixed(1)});d.have.sps=true}
+    if(d.have.scd||d.have.sps){const o={};if(d.have.scd){o.co2=d.v.co2;o.temp=d.v.temp;o.hum=d.v.hum}if(d.have.sps){o.pm1=d.v.pm1;o.pm25=d.v.pm25;o.pm4=d.v.pm4;o.pm10=d.v.pm10}send(r,'mabu/room/'+r.id+'/air',JSON.stringify(o));flash('w-wifi')}}
+  if(t-d.lastRadar>=CFG.RADAR){d.lastRadar=t;if(d.ok.radar&&d.conn.radar){flash('w-uart');send(r,'mabu/room/'+r.id+'/radar',JSON.stringify(radarNow(r)));flash('w-wifi')}}
+  let best=null;
+  for(const b of beacons(r)){const dist=Math.max(0.1,Math.hypot(b.x-DEV.x,b.y-DEV.y,b.z-CFG.H)),rssi=Math.round(-59-20*Math.log10(dist)+noise()*2.5);
+    if(!best||rssi>best.rssi)best={...b,rssi};if(rssi<CFG.RSSI_MIN)continue;flash('w-ble');
+    if(d.sent.some(s=>s.mac===b.mac&&t-s.when<CFG.COOL))continue;const last=b.mac.slice(-1);
+    send(r,'mabu/room/'+r.id+'/med',JSON.stringify({mac:b.mac,rssi,major:1,minor:/\d/.test(last)?+last:0}));
+    if(d.mqtt){d.sent.push({mac:b.mac,when:t});if(d.sent.length>10)d.sent.shift()}}
+  r.lastRssi=best?best.rssi:null}
+
+/* ---------- room physics + people ---------- */
+function stepEnv(r,dt){const e=r.env,res=r.res,ppl=(res.st==='out'?0:(res.st==='sleep'?0.7:1))+r.visitors*1.1+(r.nurse?1.1:0),k=(r.win?5:0.4)/3600;
+  e.co2+=(0.0926*ppl-k*(e.co2-420))*dt;
+  const heat=r.heat?Math.min(0.006,Math.max(0,0.01*(r.set-e.temp))):0;e.temp+=(heat+(k*0.6+0.00001)*(4-e.temp)+0.00012*ppl)*dt;
+  let sh=0;if(e.shower>0){sh=0.032;e.shower-=dt}e.hum+=(0.0007*ppl+sh-k*(e.hum-30)-0.00025*(e.hum-42))*dt;e.hum=Math.min(95,Math.max(15,e.hum));
+  let sf=0,scs=0;if(e.smoke>0){sf=1.3;e.smoke-=dt}if(e.dust>0){scs=0.3;sf+=0.04;e.dust-=dt}
+  e.fine+=(sf-(k+0.5/3600)*(e.fine-(r.win?10:3)))*dt;e.coarse+=(scs-(k+3/3600)*(e.coarse-(r.win?6:1.5)))*dt}
+function moveTo(o,x,y,v,dt){const dx=x-o.x,dy=y-o.y,L=Math.hypot(dx,dy),s=v*dt;if(L<=s){o.x=x;o.y=y;return true}o.x+=dx/L*s;o.y+=dy/L*s;return false}
+function goRes(r,x,y,after){const s=r.res;if(s.st==='fallen')return;if(s.st==='out'){s.x=SPOT.out.x;s.y=SPOT.out.y}s.tx=x;s.ty=y;s.after=after;s.st='walk'}
+function stepPeople(r,dt){const s=r.res;
+  if(s.st==='walk'&&moveTo(s,s.tx,s.ty,0.7,dt))s.st=s.after;
+  if(sim.auto&&!r.nurse&&['sit','stand','sleep'].includes(s.st)&&sim.t>s.next){s.next=sim.t+rnd(90,300);const ks=['chair','table','window','bath','bed','chair'],k=ks[Math.random()*ks.length|0];goRes(r,SPOT[k].x+rnd(-.1,.1),SPOT[k].y+rnd(-.1,.1),SPOT[k].st)}
+  const n=r.nurse;if(!n)return;
+  if(n.ph==='walk'){const tg=n.task==='med'?{x:DEV.x+0.15,y:DEV.y+0.35}:{x:s.x+0.45,y:s.y+0.2};if(moveTo(n,tg.x,tg.y,1.1,dt)){n.ph='act';n.t0=sim.t}}
+  else if(n.ph==='act'){const e=sim.t-n.t0;
+    if(n.task==='med'){n.hand=e<2?1.2+e/2*1.3:(e<5?2.5:Math.max(1.2,2.5-(e-5)*1.3));if(e>6.5){n.ph='leave';n.hand=1.2}}
+    else if(e>4){if(s.st==='fallen'){s.st='stand';s.next=sim.t+60}n.ph='leave'}}
+  else if(moveTo(n,SPOT.out.x,SPOT.out.y,1.1,dt))r.nurse=n.queue.length?startNurse(n.queue):null}
+function startNurse(queue){const j=queue.shift();return{x:SPOT.out.x,y:SPOT.out.y,ph:'walk',task:j.task,mac:j.mac,hand:1.2,queue}}
+function callNurse(r,job){if(r.nurse){if(!(job.task==='help'&&(r.nurse.task==='help'||r.nurse.queue.some(q=>q.task==='help'))))r.nurse.queue.push(job)}else r.nurse=startNurse([job])}
+
+function stepAll(dt){sim.t+=dt;
+  for(const r of rooms){stepEnv(r,dt);stepPeople(r,dt);while(r.dev.next<=sim.t){devLoop(r);r.dev.next+=1}}
+  brokerCheck();alertCheck();
+  const lim=sim.t-3*3600-60;for(const k of['air','radar']){const a=db[k];let i=0;while(i<a.length&&a[i].t<lim)i++;if(i)a.splice(0,i)}}
+
+/* ---------- room cards ---------- */
+const P=m=>m*SC;
+function roomHTML(r,i){return`<div class="card room" id="room${i}">
+<h3><span id="rt${i}">Room ${r.id}</span><span class="chip" id="chip${i}">…</span></h3>
+<svg class="floor" id="svg${i}" viewBox="-14 -14 ${P(RW)+28} ${P(RD)+30}">
+<rect class="fl" x="0" y="0" width="${P(RW)}" height="${P(RD)}"/>
+<rect class="bath" x="0" y="0" width="${P(1.5)}" height="${P(1.6)}"/><path d="M${P(1.5)} 0V${P(1.0)}M0 ${P(1.6)}H${P(1.5)}" stroke="var(--wall)" stroke-width="3"/><text class="lbl" x="6" y="14">Bathroom</text>
+<rect class="furn" x="${P(3.65)}" y="${P(0.25)}" width="${P(1.1)}" height="${P(2.0)}" rx="5"/><rect x="${P(3.75)}" y="${P(0.33)}" width="${P(0.9)}" height="${P(0.35)}" rx="4" fill="#fff"/><text class="lbl" x="${P(3.82)}" y="${P(1.9)}">Bed</text>
+<rect class="furn" x="${P(3.85)}" y="${P(3.1)}" width="${P(0.55)}" height="${P(0.55)}" rx="6"/><text class="lbl" x="${P(3.75)}" y="${P(3.95)}">Chair</text>
+<rect class="furn" x="${P(1.95)}" y="${P(2.75)}" width="${P(0.55)}" height="${P(0.55)}" rx="3"/><text class="lbl" x="${P(1.9)}" y="${P(3.5)}">Table</text>
+<rect id="haze${i}" x="0" y="0" width="${P(RW)}" height="${P(RD)}" fill="#8b8f94" opacity="0"/>
+<rect id="stuffy${i}" x="0" y="0" width="${P(RW)}" height="${P(RD)}" fill="#f0c020" opacity="0"/>
+<circle class="cov" id="cov${i}" cx="${P(DEV.x)}" cy="${P(DEV.y)}" r="${P(CFG.R)}"/>
+<rect class="walls" x="0" y="0" width="${P(RW)}" height="${P(RD)}"/>
+<line x1="${P(0.2)}" y1="${P(RD)}" x2="${P(1.0)}" y2="${P(RD)}" stroke="#fff" stroke-width="7"/><text class="lbl" x="${P(0.25)}" y="${P(RD)+14}">Door</text>
+<line id="win${i}" x1="${P(2.0)}" y1="0" x2="${P(3.2)}" y2="0" stroke="#8ec9e6" stroke-width="6"/><text class="lbl" id="wint${i}" x="${P(3.3)}" y="-4">window</text>
+<g id="box${i}" style="display:none"><rect x="${P(DEV.x+0.22)}" y="${P(DEV.y+0.1)}" width="16" height="11" rx="2" fill="#f2cc0c"/><text class="lbl" x="${P(DEV.x+0.55)}" y="${P(DEV.y+0.3)}">med box</text></g>
+<rect class="dev" x="${P(DEV.x)-9}" y="${P(DEV.y)-9}" width="18" height="18" rx="4"/><text class="lbl" x="${P(DEV.x)+12}" y="${P(DEV.y)-6}">MABU (ceiling)</text>
+<circle id="ble${i}" cx="${P(DEV.x)}" cy="${P(DEV.y)}" r="14" fill="none" stroke="#3b6fd8" stroke-width="2" opacity="0"/>
+<g class="vis" id="vis${i}"></g>
+<g class="nurse" id="nur${i}" style="display:none"><circle r="9"/><path d="M-4 0H4M0 -4V4" stroke="#fff" stroke-width="2"/></g>
+<g class="res" id="res${i}"><circle class="body" r="10"/><ellipse rx="16" ry="7" style="display:none"/><circle class="ring" r="18" style="display:none"/></g>
+</svg>
+<div class="real" id="real${i}"></div>
+<div class="tabs">${[['res','Resident'],['air','Air'],['med','Meds'],['dev','Device']].map(([k,l])=>`<button data-tab="${k}" data-r="${i}" class="${k==='res'?'on':''}">${l}</button>`).join('')}</div>
+<div class="pane show" data-pane="res" data-r="${i}"><button data-a="bed">Bed</button><button data-a="chair">Chair</button><button data-a="bath">Bathroom</button><button data-a="leave" id="lv${i}">Leave room</button><button data-a="fall" class="warn">Fall</button><button data-a="help">Nurse helps up</button><span class="sub">or click the floor</span></div>
+<div class="pane" data-pane="air" data-r="${i}"><button data-a="win" id="bw${i}">Open window</button><button data-a="v-">− visitor</button><span class="sub" id="vc${i}">0 visitors</span><button data-a="v+">+ visitor</button><button data-a="smoke">Burnt toast</button><button data-a="dust">Vacuuming</button><button data-a="shower">Shower</button><button data-a="heat" id="bh${i}" class="on">Heating on</button><label>Set <input type="range" min="15" max="30" step="0.5" value="21" data-a="set" style="width:90px"><span id="sv${i}">21 °C</span></label></div>
+<div class="pane" data-pane="med" data-r="${i}"><select data-a="medsel" id="ms${i}"></select><button data-a="scan">Nurse scans beacon</button><label><input type="checkbox" data-a="box"> Med box stored next to device</label><span class="sub" id="rs${i}"></span></div>
+<div class="pane" data-pane="dev" data-r="${i}"><button data-a="power" id="bp${i}" class="on">Power on</button><button data-a="wifi" id="bwf${i}" class="on">WiFi on</button><button data-a="freeze" class="warn">Freeze firmware</button><button data-a="c-scd" id="cs${i}" class="on">SCD41</button><button data-a="c-sps" id="cp${i}" class="on">SPS30</button><button data-a="c-radar" id="cr${i}" class="on">Radar</button><button data-a="inspect">Show this device</button></div>
+</div>`}
+function buildRooms(){$('#rooms').innerHTML=rooms.map(roomHTML).join('');
+  rooms.forEach((r,i)=>{const svg=$('#svg'+i);svg.addEventListener('click',e=>{const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const q=pt.matrixTransform(svg.getScreenCTM().inverse());
+    if(rooms[i].res.st!=='fallen')goRes(rooms[i],Math.min(4.8,Math.max(.2,q.x/SC)),Math.min(3.8,Math.max(.2,q.y/SC)),'stand');selected=i;uiRefresh()})});medOptions()}
+function medOptions(){const d=readData();const opts=Object.entries(d.meds).map(([m,v])=>`<option value="${esc(m)}">${esc(v.name)}</option>`).join('')+`<option value="${UNKNOWN}">Unknown tag</option>`;
+  rooms.forEach((r,i)=>{const s=$('#ms'+i);if(!s)return;s.innerHTML=opts;s.value=[...s.options].some(o=>o.value===r.med)?r.med:s.options[0].value;r.med=s.value})}
+buildRooms();
+
+function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>el.classList.remove('show'),7000)}
+function act(i,a,el){const r=rooms[i],d=r.dev,s=r.res;
+  switch(a){
+  case'bed':case'chair':case'bath':goRes(r,SPOT[a].x,SPOT[a].y,SPOT[a].st);break;
+  case'leave':if(s.st==='out')goRes(r,SPOT.chair.x,SPOT.chair.y,'sit');else if(s.st!=='fallen')goRes(r,SPOT.out.x,SPOT.out.y,'out');break;
+  case'fall':if(s.st!=='out'){s.st='fallen';s.fallAt=sim.t;toast(inCov(s)?'Fall inside the radar circle: alarm after 5 s, then email to the nurse in charge.':'Fall outside the radar circle: the radar cannot see it, no alarm.')}break;
+  case'help':if(s.st==='fallen')callNurse(r,{task:'help'});break;
+  case'win':r.win=!r.win;break;case'v+':r.visitors=Math.min(6,r.visitors+1);break;case'v-':r.visitors=Math.max(0,r.visitors-1);break;
+  case'smoke':r.env.smoke=180;break;case'dust':r.env.dust=300;break;case'shower':r.env.shower=600;break;
+  case'heat':r.heat=!r.heat;break;case'set':r.set=+el.value;break;case'medsel':r.med=el.value;break;
+  case'scan':callNurse(r,{task:'med',mac:r.med});break;
+  case'box':r.box=el.checked;r.boxMac=r.med;if(r.box)toast('Beacon about 30 cm from the device: it registers by itself every 60 s (README warning).');break;
+  case'power':d.power=!d.power;if(!d.power){linkLost(r);d.phase='off';d.frozen=false;toast('Power cut: "offline" shows after about 90 s (keepalive 60 s × 1.5).')}else reboot(r,'POWERON');break;
+  case'wifi':d.wifi=!d.wifi;if(!d.wifi)linkLost(r);break;
+  case'freeze':if(d.phase==='run'&&!d.frozen){d.frozen=true;d.frozenAt=sim.t;linkLost(r);toast('Firmware stuck: the 30 s watchdog restarts the board.')}break;
+  case'c-scd':d.conn.scd=!d.conn.scd;break;case'c-sps':d.conn.sps=!d.conn.sps;break;case'c-radar':d.conn.radar=!d.conn.radar;break;}
+  selected=i;if(a==='inspect')buildHW();uiRefresh()}
+$('#rooms').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.tab){const i=b.dataset.r;document.querySelectorAll(`#room${i} .tabs button`).forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll(`#room${i} .pane`).forEach(p=>p.classList.toggle('show',p.dataset.pane===b.dataset.tab));return}
+  const p=b.closest('.pane');if(p&&b.dataset.a)act(+p.dataset.r,b.dataset.a,b)});
+$('#rooms').addEventListener('input',e=>{const t=e.target,p=t.closest('.pane');if(p&&t.dataset.a&&t.dataset.a!=='box')act(+p.dataset.r,t.dataset.a,t)});
+$('#rooms').addEventListener('change',e=>{const t=e.target,p=t.closest('.pane');if(p&&t.dataset.a==='box')act(+p.dataset.r,'box',t)});
+
+/* ---------- hardware diagram ---------- */
+function buildHW(){const r=rooms[selected];$('#hwname').textContent='room '+r.id;
+  const box=(x,y,w,h,id,t1,t2,t3,c)=>`<g ${c?`class="click" data-c="${c}"`:''}><rect class="bx" id="${id}" x="${x}" y="${y}" width="${w}" height="${h}" rx="10"/><text x="${x+10}" y="${y+18}" style="font-weight:700">${t1}</text><text class="m" x="${x+10}" y="${y+34}">${t2}</text>${t3!==null?`<text class="m st" id="${id}-st" x="${x+10}" y="${y+49}">${t3}</text>`:''}</g>`;
+  $('#hw').innerHTML=`<path class="w" id="w-p1" d="M100 135H120"/><path class="w" id="w-p2" d="M245 135H265"/>
+  <path class="w" id="w-i2c" d="M395 100H415V40H440M415 100V110H440"/><path class="w" id="w-uart" d="M395 150H415V178H440"/>
+  <path class="w" id="w-ble" d="M395 170H405V238H440" stroke-dasharray="3 4"/><path class="w" id="w-wifi" d="M330 75V30"/>
+  <text x="240" y="22" class="m">WiFi → MQTT server :1883</text>
+  ${box(8,105,92,60,'b-ad','USB-C','5 V adapter',null)}${box(120,85,125,100,'b-pcb','MABU PCB','AMS1117 5→3.3 V','C1–C4, R1/R2 4.7 kΩ')}
+  ${box(265,75,130,120,'b-fe','Feather S3','GPIO3 SDA · 4 SCL',null)}<text class="m" x="275" y="140">GPIO38 RX · 39 TX</text><text class="m" x="275" y="156">WiFi + BLE</text><text class="m st" id="b-fe-st2" x="275" y="178"></text>
+  ${box(440,12,135,56,'b-scd','SCD41','I2C 0x62 · 3.3 V','ok','scd')}${box(440,82,135,56,'b-sps','SPS30','I2C 0x69 · 5 V · SEL→GND','ok','sps')}
+  ${box(440,150,135,56,'b-rad','C1001 radar','UART 115200 · 5 V','ok','radar')}${box(440,212,135,54,'b-ble','BLE beacons','no wire · RSSI ≥ −55',null)}`;
+  $('#hw').querySelectorAll('g.click').forEach(g=>g.addEventListener('click',()=>{const d=rooms[selected].dev;d.conn[g.dataset.c]=!d.conn[g.dataset.c];uiRefresh()}));uiRefresh()}
+
+/* ---------- UI refresh ---------- */
+function devState(r){const d=r.dev;if(d.phase==='off')return['Power off','#7a8a92'];if(d.phase==='boot')return['Booting','#3b6fd8'];if(d.frozen)return['Frozen','#d7303f'];if(!d.wifi)return['No WiFi','#d98200'];if(!d.mqtt)return['MQTT offline','#d98200'];return['Online','#239a57']}
+function uiRefresh(){const dd=readData();
+  rooms.forEach((r,i)=>{const nm=(dd.rooms[r.id]||{}).resident||'unknown';$('#rt'+i).textContent='Room '+r.id+' · '+nm;
+    const[st,c]=devState(r),ch=$('#chip'+i);ch.textContent=st;ch.style.background=c;$('#room'+i).classList.toggle('sel',i===selected);
+    $('#bw'+i).textContent=r.win?'Close window':'Open window';$('#bw'+i).classList.toggle('on',r.win);
+    $('#vc'+i).textContent=r.visitors+' visitor'+(r.visitors===1?'':'s');
+    $('#bh'+i).textContent=r.heat?'Heating on':'Heating off';$('#bh'+i).classList.toggle('on',r.heat);$('#sv'+i).textContent=r.set+' °C';
+    $('#lv'+i).textContent=r.res.st==='out'?'Come back':'Leave room';
+    const d=r.dev;$('#bp'+i).classList.toggle('on',d.power);$('#bp'+i).textContent=d.power?'Power on':'Power off';$('#bwf'+i).classList.toggle('on',d.wifi);$('#bwf'+i).textContent=d.wifi?'WiFi on':'WiFi off';
+    [['cs','scd'],['cp','sps'],['cr','radar']].forEach(([p,k])=>{const b=$('#'+p+i);b.classList.toggle('on',d.conn[k]);b.classList.toggle('warn',!d.conn[k])})});
+  const r=rooms[selected],d=r.dev;if(!$('#b-scd'))return;
+  for(const[k,id]of[['scd','b-scd'],['sps','b-sps'],['radar','b-rad']]){$('#'+id).classList.toggle('bad',!d.conn[k]||(d.phase==='run'&&!d.ok[k]));
+    const t=!d.conn[k]?(d.phase==='run'&&d.ok[k]&&k!=='radar'?'unplugged: old value re-sent':'unplugged'):(d.phase==='run'&&!d.ok[k]?'NOT found at boot (replug + reboot)':'ok');
+    const s=$('#'+id+'-st');s.textContent=t;s.style.fill=t==='ok'?'var(--ok)':'var(--bad)'}
+  $('#w-p1').classList.toggle('cut',!d.power);$('#w-p2').classList.toggle('cut',!d.power);
+  const[fs,fc]=devState(r);$('#b-fe-st2').textContent=fs;$('#b-fe-st2').style.fill=fc}
+
+function drawRooms(){rooms.forEach((r,i)=>{const s=r.res,g=$('#res'+i);
+  g.style.display=s.st==='out'?'none':'';g.setAttribute('transform',`translate(${P(s.x)},${P(s.y)})`);
+  const f=s.st==='fallen';g.classList.toggle('fallen',f);g.querySelector('.body').style.display=f?'none':'';g.querySelector('ellipse').style.display=f?'':'none';g.querySelector('.ring').style.display=f?'':'none';
+  const n=$('#nur'+i);n.style.display=r.nurse?'':'none';if(r.nurse)n.setAttribute('transform',`translate(${P(r.nurse.x)},${P(r.nurse.y)})`);
+  const v=$('#vis'+i);if(v.childElementCount!==r.visitors)v.innerHTML=Array.from({length:r.visitors},(_,k)=>{const p=visPos(k);return`<circle cx="${P(p.x)}" cy="${P(p.y)}" r="8"/>`}).join('');
+  const e=r.env,pm=e.fine+0.1*e.coarse;$('#haze'+i).setAttribute('opacity',Math.min(.5,Math.max(0,(pm-8)/240)));$('#stuffy'+i).setAttribute('opacity',Math.min(.25,Math.max(0,(e.co2-900)/5000)));
+  $('#cov'+i).classList.toggle('seen',r.dev.phase==='run'&&r.dev.conn.radar&&radarNow(r).presence===1);
+  $('#win'+i).setAttribute('stroke',r.win?'#2aa1db':'#8ec9e6');$('#win'+i).setAttribute('stroke-dasharray',r.win?'6 4':'');$('#wint'+i).textContent=r.win?'window OPEN':'window';
+  $('#box'+i).style.display=r.box?'':'none';$('#ble'+i).setAttribute('opacity',r.lastRssi!==null&&r.lastRssi>=CFG.RSSI_MIN?0.9:0);
+  $('#real'+i).textContent=`Real room: CO2 ${Math.round(e.co2)} ppm · ${e.temp.toFixed(1)} °C · ${e.hum.toFixed(0)} % · PM2.5 ${pm.toFixed(1)} µg/m³`;
+  $('#rs'+i).textContent=r.lastRssi===null?'no beacon near':`strongest beacon ${r.lastRssi} dBm (needs ≥ ${CFG.RSSI_MIN})`})}
+
+function drawLog(){const box=$('#log'),hide=$('#hideradar').checked;let lines;
+  if(logTab==='serial')lines=rooms[selected].serial;else if(logTab==='mqtt')lines=logs.mqtt.filter(l=>!(hide&&l.radar));else lines=logs.bridge;
+  const html=lines.slice(-150).map(l=>`<span class="${l.cls||''}">${logTab==='serial'?'':hms(l.t)+'  '}${esc(l.txt)}</span>`).join('\n')||'<span class="sub">nothing yet</span>';
+  if(html!==box._h){const end=box.scrollTop+box.clientHeight>=box.scrollHeight-30;box.innerHTML=html;box._h=html;if(end)box.scrollTop=box.scrollHeight}}
+$('#logtabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;logTab=b.dataset.l;document.querySelectorAll('#logtabs button').forEach(x=>x.classList.toggle('on',x===b));drawLog()});
+$('#hideradar').addEventListener('change',drawLog);
+function drawPipe(now){$('#c-broker').textContent=sim.msgs+' messages';$('#c-influx').textContent=sim.points+' points';$('#c-mail').textContent=mails.length+' emails';
+  $('#c-dev').textContent=rooms.map(r=>'R'+r.id+' '+devState(r)[0]).join(' · ');
+  $('#n-broker').classList.toggle('down',!sim.brokerUp);$('#n-bridge').classList.toggle('down',!sim.brokerUp);
+  for(const id of['n-broker','n-bridge','n-influx','n-mail'])$('#'+id).classList.toggle('p',now-(pulses[id]||0)<(id==='n-mail'?1500:180));
+  $('#n-dev').classList.toggle('p',now-(pulses['n-broker']||0)<180);
+  for(const[id,t]of Object.entries(flashes)){const el=$('#'+id);if(el)el.classList.toggle('on',now-t<250)}}
+
+/* ---------- nurse station ---------- */
+const ROOMCOL=['#0093BD','#e0874a','#8a5cc9','#239a57','#d7303f','#3b6fd8'];
+const rcol=room=>ROOMCOL[((+room||1)-1)%ROOMCOL.length];
+function lastOf(arr,room,field,from){for(let i=arr.length-1;i>=0;i--){const p=arr[i];if(p.t<from)return null;if(p.room===room&&p.f[field]!==undefined)return p}return null}
+const airWord={
+  co2:v=>v<1000?['Fresh','ok']:v<1500?['Stuffy – open the window','warn']:['Bad air – air the room now','bad'],
+  temp:v=>v<19?['Cold','blue']:v<26?['Comfortable','ok']:v<29?['Warm','warn']:['Too hot','bad'],
+  hum:v=>v<30?['Dry','warn']:v<=60?['Good','ok']:['Humid','warn'],
+  pm25:v=>v<15?['Clean','ok']:v<35?['Dusty','warn']:['Smoke or dust – air the room','bad']};
+const SOFT={ok:['var(--oks)','var(--ok)'],warn:['var(--warns)','var(--warn)'],bad:['var(--bads)','var(--bad)'],blue:['var(--blues)','var(--blue)']};
+function refreshDash(){const t=sim.t,d=readData(),from=t-(+$('#range').value),r2=t-120;
+  /* alarms */
+  const act=alarms.filter(a=>a.state!=='resolved');
+  $('#alarms').innerHTML=act.length?act.map(a=>{const inCharge=(d.nurses[(d.rooms[a.room]||{}).nurse]||{}).name||'nobody';
+    if(a.state==='ack')return`<div class="alarm a-amb"><div class="ic">!</div><div><b class="t">Fall in room ${esc(a.room)} · ${esc(a.res)}</b><div class="steps"><span>${esc(a.ackBy)} is on the way (reacted after ${dur(a.ackAt-a.start)})</span><span>since ${hm(a.start)}</span></div></div><div class="sub">Ends when the resident is up</div></div>`;
+    const left=d.esc-(t-a.start);
+    return`<div class="alarm a-red pulse"><div class="ic">!</div><div><b class="t">FALL in room ${esc(a.room)} · ${esc(a.res)}</b><div class="steps"><span>Since ${hm(a.start)} (${dur(t-a.start)})</span><span>Emailed: ${esc(inCharge)} (in charge)</span>
+      <span>${a.state==='escalated'?'No reaction: all sector '+esc(a.sector)+' nurses emailed at '+hm(a.escAt):'Sector '+esc(a.sector)+' team emailed in '+dur(left)+' if nobody reacts'}</span></div></div>
+      <div><button class="big warn on" data-ack="${a.id}">I'm going</button></div></div>`}).join('')
+    :`<div class="alarm a-ok"><div class="ic">✓</div><div><b class="t">No alarms</b><div class="steps"><span>All residents are OK.</span></div></div><div></div></div>`;
+  /* room cards */
+  $('#rcards').innerHTML=rooms.map(r=>{const id=r.id,ri=d.rooms[id]||{},nurse=(d.nurses[ri.nurse]||{}).name||'no nurse set';
+    const st=lastOf(db.status,id,'online',0),rad=lastOf(db.radar,id,'fall',r2);let cls,txt,small='';
+    if(st&&st.f.online===0){cls='s-grey';txt='Device offline';small='check plug / WiFi'}
+    else if(!rad){cls='s-grey';txt='No radar data'}
+    else if(rad.f.fall){cls='s-bad';txt='FALL';small='go now'}
+    else if(!rad.f.presence){cls='s-blue';txt='Not in room';small='or out of radar view'}
+    else{cls='s-ok';txt=rad.f.movement===2?'Moving':'Resting';small='in room'}
+    const tile=(k,label,fmt)=>{const p=lastOf(db.air,id,k,r2);if(!p)return`<div class="at" style="background:var(--greys);color:var(--grey)">${label}<b>No data</b></div>`;
+      const[w,c]=airWord[k](p.f[k]),[bg,fg]=SOFT[c];return`<div class="at" style="background:${bg};color:${fg}">${label} <span>${fmt(p.f[k])}</span><b>${w}</b></div>`};
+    const lm=[...db.med].reverse().find(m=>m.room===id);
+    return`<div class="rcard"><div class="nm"><b><span style="color:${rcol(id)}">●</span> Room ${esc(id)} · ${esc(ri.resident||'unknown')}</b><small>${esc(nurse)} · sector ${esc(ri.sector||'?')}</small></div>
+      <div class="state ${cls}">${txt}<small>${small}</small></div>
+      <div class="air">${tile('co2','Air',v=>Math.round(v)+' ppm')}${tile('pm25','Dust',v=>v.toFixed(1)+' µg/m³')}${tile('temp','Temperature',v=>v.toFixed(1)+' °C')}${tile('hum','Humidity',v=>Math.round(v)+' %')}</div>
+      <div class="medl">Last medication: ${lm?esc(lm.med)+' at '+hm(lm.t):'none today'}</div></div>`}).join('');
+  /* tables */
+  const meds=db.med.slice().reverse();
+  $('#medt').innerHTML=meds.length?meds.map(p=>`<tr><td>${hm(p.t)}</td><td>${esc(p.room)}</td><td>${esc(p.res)}</td><td>${esc(p.med)}</td></tr>`).join(''):'<tr><td colspan="4" class="sub">None yet</td></tr>';
+  $('#hist').innerHTML=alarms.length?alarms.slice().reverse().map(a=>{let re;
+    if(a.ackBy)re=`<span class="tag ${a.escAt?'a':'g'}">${esc(a.ackBy)} after ${dur(a.ackAt-a.start)}</span>`;
+    else if(a.state==='resolved')re=`<span class="tag a">ended without reaction</span>`;
+    else re=`<span class="tag r">${a.escAt?'escalated, waiting':'waiting'}</span>`;
+    return`<tr><td>${hm(a.start)}</td><td>${esc(a.room)}</td><td>${esc(a.told.join(', '))}</td><td>${re}</td></tr>`}).join(''):'<tr><td colspan="4" class="sub">No falls yet</td></tr>';
+  /* mails */
+  $('#mails').innerHTML=mails.length?mails.slice().reverse().map(m=>{const a=alarms.find(x=>x.room===m.room&&x.start<=m.t&&(!x.end||x.end>=m.t));const open=a&&a.state!=='resolved'&&!a.ackBy;
+    return`<div class="mail"><div class="hd"><b>${esc(m.subj)}</b><span class="tag ${m.kind==='first'?'r':'a'}">${m.kind==='first'?'to nurse in charge':'to whole sector'} · ${hm(m.t)}</span></div>
+    <div class="to">To: ${m.to.map(n=>esc(n.name)+' &lt;'+esc(n.email)+'&gt;').join(', ')}</div><p>${esc(m.body)}</p>
+    ${open?`<div class="grp">${m.to.map(n=>`<button data-ack="${a.id}" data-by="${esc(n.name)}">${esc(n.name.replace('Nurse ',''))}: I'm going</button>`).join('')}</div>`:''}</div>`}).join(''):'<div class="sub">No emails yet. A fall seen by the radar sends one.</div>';
+  for(const[f,u,dec,band]of[['co2','ppm',0,[0,1000]],['pm25','µg/m³',1,[0,15]],['temp','°C',1,[19,26]],['hum','%',0,[30,60]]])chart(f,from,t,u,dec,band);
+  $('#refr').textContent='updated '+hms(t);
+}
+document.querySelector('.ns').addEventListener('click',e=>{const b=e.target.closest('[data-ack]');if(!b)return;
+  const a=alarms.find(x=>x.id===+b.dataset.ack);if(!a)return;const d=readData();
+  ack(a.id,b.dataset.by||((d.nurses[(d.rooms[a.room]||{}).nurse]||{}).name||'Nurse station'))});
+function chart(field,from,to,unit,dec,band){const cv=$('#ch-'+field),W=cv.clientWidth,H=cv.clientHeight;if(!W)return;const dpr=devicePixelRatio||1;cv.width=W*dpr;cv.height=H*dpr;const c=cv.getContext('2d');c.scale(dpr,dpr);
+  const ser=new Map();for(const p of db.air){if(p.t<from||p.f[field]===undefined)continue;if(!ser.has(p.room))ser.set(p.room,{room:p.room,res:p.res,pts:[]});const s=ser.get(p.room);s.res=p.res;s.pts.push([p.t,p.f[field]])}
+  const list=[...ser.values()].sort((a,b)=>a.room.localeCompare(b.room,undefined,{numeric:true}));
+  c.font='11px "Nunito Sans",sans-serif';c.fillStyle='#5d7480';
+  if(!list.length){c.fillText('No data yet',W/2-30,H/2);$('#lg-'+field).innerHTML='';return}
+  let lo=Infinity,hi=-Infinity;list.forEach(s=>s.pts.forEach(([,v])=>{lo=Math.min(lo,v);hi=Math.max(hi,v)}));lo=Math.min(lo,band[0]===0?lo:band[0]);hi=Math.max(hi,band[1]);
+  if(hi-lo<1e-6){hi+=1;lo-=1}const pad=(hi-lo)*0.1,lo0=lo;lo-=pad;hi+=pad;if(lo0>=0&&lo<0)lo=0;
+  const L=W<420?36:56,R=8,T=8,B=20,x=t=>L+(t-from)/(to-from)*(W-L-R),y=v=>T+(1-(v-lo)/(hi-lo))*(H-T-B);
+  c.fillStyle='#e4f6ec';const y1=y(Math.min(band[1],hi)),y0=y(Math.max(band[0],lo));c.fillRect(L,y1,W-L-R,y0-y1);
+  c.strokeStyle='#e6eff3';c.lineWidth=1;c.fillStyle='#5d7480';
+  for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4,yy=y(v);c.beginPath();c.moveTo(L,yy);c.lineTo(W-R,yy);c.stroke();c.fillText(v.toFixed(dec)+(W<420?'':' '+unit),2,yy+4)}
+  const nt=W<420?2:4;for(let k=0;k<=nt;k++){const tt=from+(to-from)*k/nt;c.fillText(hm(tt),Math.min(W-30,Math.max(L,x(tt)-14)),H-5)}
+  list.forEach(s=>{c.strokeStyle=rcol(s.room);c.lineWidth=2.5;c.lineJoin='round';c.beginPath();s.pts.forEach(([t,v],k)=>k?c.lineTo(x(t),y(v)):c.moveTo(x(t),y(v)));c.stroke()});
+  $('#lg-'+field).innerHTML=list.map(s=>`<span><i style="background:${rcol(s.room)}"></i>Room ${esc(s.room)} · ${esc(s.res)}</span>`).join('')}
+$('#range').addEventListener('change',refreshDash);
+const ro=new ResizeObserver(()=>refreshDash());ro.observe($('#ch-co2'));
+
+/* ---------- top controls ---------- */
+function setSpeed(v){sim.speed=v;document.querySelectorAll('[data-sp]').forEach(b=>b.classList.toggle('on',+b.dataset.sp===v))}
+setSpeed(10);
+document.querySelectorAll('[data-sp]').forEach(b=>b.addEventListener('click',()=>setSpeed(+b.dataset.sp)));
+$('#pause').addEventListener('click',()=>{sim.paused=!sim.paused;$('#pause').textContent=sim.paused?'Play':'Pause';$('#pause').classList.toggle('on',sim.paused)});
+$('#skip').addEventListener('click',()=>{for(let k=0;k<1800*4;k++)stepAll(0.25);refreshDash();uiRefresh()});
+$('#auto').addEventListener('click',()=>{sim.auto=!sim.auto;$('#auto').classList.toggle('on',sim.auto)});
+$('#broker').addEventListener('click',()=>{sim.brokerUp=!sim.brokerUp;const b=$('#broker');b.textContent=sim.brokerUp?'Stop Mosquitto':'Start Mosquitto';b.classList.toggle('warn',!sim.brokerUp);b.classList.toggle('on',!sim.brokerUp);
+  if(!sim.brokerUp){rooms.forEach(r=>{r.dev.mqtt=false;r.sess={open:false,deadline:null}});blog('MQTT connection lost (Mosquitto stopped)','e');toast('Mosquitto stopped: no data and no fall emails until it is back.')}else blog('Connected to MQTT: Success');uiRefresh()});
+document.querySelectorAll('[data-sc]').forEach(b=>b.addEventListener('click',()=>scenario(b.dataset.sc)));
+function scenario(k){const[r1,r2,r3]=rooms;
+  if(k==='reset'){sim.t=8*3600;sim.msgs=0;sim.points=0;for(const a of Object.values(db))a.length=0;logs.mqtt.length=0;logs.bridge.length=0;alarms=[];mails=[];initRooms();buildRooms();selected=0;buildHW();refreshDash();return}
+  if(k==='fallnoreact'){Object.assign(r2.res,{x:2.4,y:2.8,st:'fallen',fallAt:sim.t});r2.nurse=null;selected=1;setSpeed(60);toast('Room 2: fall, nobody reacts. Email to the nurse in charge, then after 10 min to all sector A nurses.')}
+  if(k==='fallseen'){Object.assign(r1.res,{x:3.2,y:3.0,st:'fallen',fallAt:sim.t});selected=0;setSpeed(10);toast('Room 1: fall. Press "I\'m going" on the nurse station or in the email: the nurse walks in and helps.')}
+  if(k==='fallbath'){Object.assign(r1.res,{x:0.7,y:0.9,st:'fallen',fallAt:sim.t});selected=0;setSpeed(10);toast('Room 1: fall in the bathroom, outside the radar circle. "Not in room", no alarm, no email.')}
+  if(k==='badair'){r3.win=false;r3.visitors=3;r3.env.smoke=180;r3.set=27;selected=2;setSpeed(60);toast('Room 3: window closed, 3 visitors, burnt toast, heating 27 °C. Open the window to clear it.')}
+  if(k==='medround'){const ms=Object.keys(readData().meds);rooms.forEach((r,i)=>callNurse(r,{task:'med',mac:ms[i%ms.length]||UNKNOWN}));setSpeed(10);toast('The nurse scans one beacon per room. See "Medication given today".')}
+  if(k==='power'){if(r1.dev.power)act(0,'power');setSpeed(10)}
+  if(k==='freeze'){if(r2.dev.phase!=='run'){toast('Room 2 is still starting, try again in a few seconds.');return}act(1,'freeze');setSpeed(1)}
+  uiRefresh();buildHW();refreshDash()}
+
+/* ---------- data.json editor ---------- */
+const ta=$('#data');ta.value=dataText;
+function dataStatus(){const d=readData();$('#datast').innerHTML=d.ok?`<span class="ok">valid JSON</span> · ${Object.keys(d.rooms).length} rooms · ${Object.keys(d.nurses).length} nurses · ${Object.keys(d.meds).length} medications · escalation after ${Math.round(d.esc/60)} min`:'<span class="bad">invalid JSON: the bridge logs an error for every message</span>'}
+ta.addEventListener('input',()=>{dataText=ta.value;dataStatus();if(readData().ok)medOptions();uiRefresh();refreshDash()});dataStatus();
+
+/* ---------- main loop ---------- */
+let last=performance.now(),lastSlot=-1,lastUi=0,lastAl=-1;
+function frame(now){const rdt=Math.min(0.1,(now-last)/1000);last=now;
+  if(!sim.paused){let dt=rdt*sim.speed;while(dt>1e-9){const s=Math.min(dt,0.25);stepAll(s);dt-=s}}
+  $('#clock').textContent=hms(sim.t);drawRooms();drawPipe(now);
+  if(now-lastUi>250){lastUi=now;drawLog();uiRefresh();const slot=Math.floor(sim.t/5);if(slot!==lastSlot||alarms.length+mails.length!==lastAl){lastSlot=slot;lastAl=alarms.length+mails.length;refreshDash()}}
+  requestAnimationFrame(frame)}
+buildHW();uiRefresh();refreshDash();requestAnimationFrame(frame);
+}
+</script></body></html>
