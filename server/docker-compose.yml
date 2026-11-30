@@ -1,0 +1,110 @@
+# Carivo server - start everything with:   docker compose up -d
+# Lab passwords are written below as defaults (${VAR:-default}).
+# To change one, put VAR=new-value in a .env file next to this file.
+
+name: carivo
+
+services:
+  # MQTT broker: the room devices send their data here
+  mosquitto:
+    image: eclipse-mosquitto:2
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto/config:/mosquitto/config:ro
+      - mosquitto-data:/mosquitto/data
+    environment:
+      - MQTT_DEVICE_USER=${MQTT_DEVICE_USER:-esp32}
+      - MQTT_DEVICE_PASSWORD=${MQTT_DEVICE_PASSWORD:-carivo-device}
+      - MQTT_TELEGRAF_USER=${MQTT_TELEGRAF_USER:-telegraf}
+      - MQTT_TELEGRAF_PASSWORD=${MQTT_TELEGRAF_PASSWORD:-carivo-telegraf}
+    # Create the two MQTT accounts at each start, then run the broker
+    command: >
+      sh -c "mosquitto_passwd -c -b /mosquitto/data/passwd \"$$MQTT_DEVICE_USER\" \"$$MQTT_DEVICE_PASSWORD\" &&
+      mosquitto_passwd -b /mosquitto/data/passwd \"$$MQTT_TELEGRAF_USER\" \"$$MQTT_TELEGRAF_PASSWORD\" &&
+      chown mosquitto:mosquitto /mosquitto/data/passwd && chmod 0700 /mosquitto/data/passwd &&
+      exec mosquitto -c /mosquitto/config/mosquitto.conf"
+    restart: unless-stopped
+
+  # Reads the MQTT messages, adds resident and medication names,
+  # writes to InfluxDB and shows the values to Prometheus
+  telegraf:
+    image: telegraf:1.32
+    volumes:
+      - ./telegraf/telegraf.conf:/etc/telegraf/telegraf.conf:ro
+    environment:
+      - MQTT_TELEGRAF_USER=${MQTT_TELEGRAF_USER:-telegraf}
+      - MQTT_TELEGRAF_PASSWORD=${MQTT_TELEGRAF_PASSWORD:-carivo-telegraf}
+      - INFLUXDB_TOKEN=${INFLUXDB_TOKEN:-carivo-lab-token}
+      - INFLUXDB_ORG=${INFLUXDB_ORG:-carivo}
+      - INFLUXDB_BUCKET=${INFLUXDB_BUCKET:-carivo}
+    depends_on:
+      - mosquitto
+      - influxdb
+    restart: unless-stopped
+
+  # Database for the sensor history (every value with its time)
+  influxdb:
+    image: influxdb:2.7
+    ports:
+      - "8086:8086"
+    environment:
+      - DOCKER_INFLUXDB_INIT_MODE=setup
+      - DOCKER_INFLUXDB_INIT_USERNAME=${INFLUXDB_USERNAME:-admin}
+      - DOCKER_INFLUXDB_INIT_PASSWORD=${INFLUXDB_PASSWORD:-carivo-lab}
+      - DOCKER_INFLUXDB_INIT_ORG=${INFLUXDB_ORG:-carivo}
+      - DOCKER_INFLUXDB_INIT_BUCKET=${INFLUXDB_BUCKET:-carivo}
+      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=${INFLUXDB_TOKEN:-carivo-lab-token}
+    volumes:
+      - influxdb-data:/var/lib/influxdb2
+    restart: unless-stopped
+
+  # Monitoring: collects server health and the sensor values from Telegraf
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    depends_on:
+      - telegraf
+      - node-exporter
+    restart: unless-stopped
+
+  # Measures CPU, memory and disk of the server (for Prometheus)
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    command:
+      - "--path.rootfs=/host"
+    pid: host
+    volumes:
+      - "/:/host:ro"
+    restart: unless-stopped
+
+  # Dashboards: rooms (InfluxDB) and server health (Prometheus), ready at start
+  grafana:
+    image: grafana/grafana-oss:11.2.0
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-carivo-lab}
+      - GF_DASHBOARDS_MIN_REFRESH_INTERVAL=2s
+      - INFLUXDB_TOKEN=${INFLUXDB_TOKEN:-carivo-lab-token}
+      - INFLUXDB_ORG=${INFLUXDB_ORG:-carivo}
+      - INFLUXDB_BUCKET=${INFLUXDB_BUCKET:-carivo}
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - influxdb
+      - prometheus
+    restart: unless-stopped
+
+volumes:
+  mosquitto-data:
+  influxdb-data:
+  prometheus-data:
+  grafana-data:
