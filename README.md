@@ -63,11 +63,13 @@ The IP can change: check it with `ip -br a`.
 
 ## Repository
 
+Each folder has its own README.
+
 | Folder | Content | Owner |
 |---|---|---|
 | `server/` | Docker Compose, Mosquitto, Telegraf, InfluxDB, Prometheus, Grafana, simulator | Jorèle, Noé (MQTT) |
-| `firmware/` | ESP32 tests and main code (coming) | Abdul, Daniel, David, Jawad |
-| `hardware/` | Schematic, PCB, 3D enclosure (coming) | Jawad, Daniel |
-| `docs/` | Product sheet, pitch, items list (coming) | All |
+| `firmware/` | ESP32 test sketches and main code | Abdul, Daniel, David, Jawad |
+| `hardware/` | Schematic, PCB, 3D-printed enclosure | Jawad, Daniel |
+| `docs/` | Overview, parts list, data format | All |
 
 Rules: never push to `main`; one branch and one reviewed pull request per change; English everywhere.
