@@ -1,62 +1,73 @@
-# IoT-Stack – Vitals & Air Monitoring (Old People)
+# Carivo - IoT-Project
 
-login:iotserver password:test..123
+School IoT project (LGK, BTS Communication Technologies).
+A Carivo box on the ceiling of an elderly person's room measures the air, detects presence and falls,
+and records when a medication is given. This repository holds everything needed to run it.
 
-ip server: 192.168.188.154 (Wifi Network: BTS-COT)
-
-Server side of our school IoT project (LGK, BTS Communication Technologies).
-An ESP32-S3 device monitors an elderly person's room; this repo receives, stores and displays its data with Docker.
-
-## Data flow
+## How it works
 
 ```
-ESP32-S3 + sensors ──Wi-Fi──> Mosquitto (MQTT) ──> Telegraf ──> InfluxDB ──> Grafana
+Carivo box (ESP32-S3 + sensors) --Wi-Fi/MQTT--> Mosquitto --> Telegraf --+--> InfluxDB ----+--> Grafana
+                                                                       +--> Prometheus --+
 ```
 
-| Service | Role | Status |
-|---|---|---|
-| InfluxDB | Stores the measurements | ✅ Running |
-| Grafana | Dashboard and alerts | ✅ Running |
-| Mosquitto | Receives the ESP32 messages (MQTT) | 🧪 Ready to test |
-| Telegraf | Writes MQTT messages into InfluxDB | 🧪 Ready to test |
+| Part | Role |
+|---|---|
+| Mosquitto | Receives the MQTT messages from the boxes |
+| Telegraf | Adds resident and medication names, writes to InfluxDB and Prometheus |
+| InfluxDB | Sensor history |
+| Prometheus | Server health (CPU, memory, disk) and latest sensor values |
+| Grafana | Dashboards "Carivo - Rooms live" and "Carivo - Server health" |
 
-**Server:** unknown for now (tested on an Ubuntu Server VM).
+## Start the server
 
-## Quick start
+Needs Docker. On the test server, or any computer:
 
 ```bash
-git clone https://github.com/jorele-fotso/IoT-Stack.git && cd IoT-Stack
-cp .env.example .env   # then set your own passwords and token
+git clone https://github.com/jorele-fotso/IoT-Project.git
+cd IoT-Project/server
 docker compose up -d
 ```
 
-`.env` contains the secrets and is never pushed to GitHub.
+Test without hardware (sends fake data for rooms 1, 2 and 3):
 
-| Service | URL |
+```bash
+sudo apt install python3-paho-mqtt     # once
+python3 simulator/fake_rooms.py        # Ctrl+C to stop
+```
+
+| Service | Address | Lab login |
+|---|---|---|
+| Grafana | `http://<server-ip>:3000` | admin / carivo-lab |
+| InfluxDB | `http://<server-ip>:8086` | admin / carivo-lab, token `carivo-lab-token` |
+| Prometheus | `http://<server-ip>:9090` | none |
+| MQTT (boxes) | `<server-ip>:1883` | esp32 / carivo-device |
+
+The lab passwords are defaults in `server/docker-compose.yml`. To change one, copy `server/.env.example` to `server/.env` and edit it.
+
+## MQTT format (N = room number)
+
+| Topic | Message |
 |---|---|
-| InfluxDB | `http://<server-ip>:8086` |
-| Grafana | `http://<server-ip>:3000` (first login `admin` / `admin`) |
-| MQTT (ESP32) | `<server-ip>:1883` (user and password from `.env`) |
+| `carivo/room/N/air` | `{"co2":650,"temp":22.4,"hum":41.0,"pm1":2.1,"pm25":3.4,"pm4":3.9,"pm10":4.1}` |
+| `carivo/room/N/radar` | `{"presence":1,"movement":2,"fall":0}` |
+| `carivo/room/N/med` | `{"mac":"aa:bb:cc:dd:ee:01","rssi":-42}` |
+| `carivo/room/N/status` | `online` / `offline` |
 
-**Test without hardware:** `python3 simulator/simulate.py` sends fake sensor data
-(needs `sudo apt install python3-paho-mqtt` once). Data format: topics `elderly/room1/<part>`, JSON numbers.
+Residents and medications: edit the two tables in `server/telegraf/telegraf.conf`, then `docker compose restart telegraf`.
 
-## Team
+## Test server (lab)
 
-| Member | Part |
-|---|---|
-| Abdul | SCD41 – CO2, temperature, humidity |
-| Daniel | SPS30 – fine particles, 3D enclosure |
-| David | mmWave radar – presence, movement, falls |
-| Jawad | RFID RC522 – medication, 3D enclosure |
-| Noé | MQTT (Mosquitto) |
-| Jorèle | Docker, InfluxDB, Grafana |
+Ubuntu VM on VMware Fusion - login: iotserver password: test..123 - IP 192.168.188.154 (Wi-Fi BTS-COT).
+The IP can change: check it with `ip -br a`.
 
-## Roadmap
+## Repository
 
-- [x] InfluxDB + Grafana with Docker Compose
-- [ ] Mosquitto + Telegraf
-- [ ] Test with simulated data
-- [ ] Grafana dashboard and alerts
-- [ ] Connect the real ESP32-S3
-- [ ] Deploy on the final server (unknown for now)
+| Folder | Content | Owner |
+|---|---|---|
+| `server/` | Docker Compose, Mosquitto, Telegraf, InfluxDB, Prometheus, Grafana, simulator | Jorèle, Noé (MQTT) |
+| `firmware/` | ESP32 tests and main code (coming) | Abdul, Daniel, David, Jawad |
+| `hardware/` | Schematic, PCB, 3D enclosure (coming) | Jawad, Daniel |
+| `docs/` | Product sheet, pitch, items list (coming) | All |
+
+Rules: never push to `main`; one branch and one reviewed pull request per change; English everywhere.

@@ -1,0 +1,16 @@
+# Prometheus - collects numbers every 15 s from these addresses
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: prometheus        # Prometheus itself
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: server            # CPU, memory, disk of the server (node-exporter)
+    static_configs:
+      - targets: ["node-exporter:9100"]
+
+  - job_name: sensors           # latest sensor values, given by Telegraf
+    static_configs:
+      - targets: ["telegraf:9273"]

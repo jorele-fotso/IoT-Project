@@ -1,0 +1,20 @@
+apiVersion: 1
+datasources:
+  - name: InfluxDB
+    uid: carivo-influx
+    type: influxdb
+    access: proxy
+    url: http://influxdb:8086
+    isDefault: true
+    jsonData:
+      version: Flux
+      organization: ${INFLUXDB_ORG}
+      defaultBucket: ${INFLUXDB_BUCKET}
+    secureJsonData:
+      token: ${INFLUXDB_TOKEN}
+
+  - name: Prometheus
+    uid: carivo-prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
