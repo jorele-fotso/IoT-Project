@@ -115,6 +115,7 @@ Project supervisor: Steven Macedo.
 | 18 Nov 2026 | Pull request #2: MQTT and Telegraf merged |
 | 30 Nov 2026 | Product renamed **Carivo**; server reorganised (Telegraf, Prometheus, ready dashboards); firmware, hardware and docs folders added; KiCad and EasyEDA sources, box v3 to v5, parts list v2 and the simulator added |
 | 14 Dec 2026 | Mouser order shipped: SPS30, SCD41 and 5 V adapters received (see `docs/README.md`). Evaluation moved to the next semester |
+| 17 Dec 2026 | Parts counted: 5 ESP32-S3 Feather, 5 C1001 radar, 5 SPS30, 5 SCD41, 5 adapters |
 
 Still open: fall alert email to the nurse (only in the simulator so far), watchdog timer in the main code, "no movement for too long" alarm (proposed).
 
