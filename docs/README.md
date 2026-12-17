@@ -19,7 +19,16 @@ School order at Mouser, no. 283066063 (ordered 19 Nov 2026, shipped 14 Dec 2026 
 | Adafruit SCD-41 (CO2, temperature, humidity) | 485-5190 | 5 | Received |
 | CUI SWI5-5-E-P5 power adapter, 5 V 1 A, 2.1 mm plug | 490-SWI5-5-E-P5 | 5 | Received |
 
-Not in this order (other suppliers, to confirm): Adafruit ESP32-S3 Feather, DFRobot C1001 radar, BLE beacons, PCB.
+Other suppliers:
+
+| Part | Qty | Status |
+|---|---|---|
+| Adafruit ESP32-S3 Feather | 5 | Received |
+| DFRobot C1001 60 GHz radar | 5 | Received |
+| BLE beacons | - | To confirm |
+| PCB (JLCPCB) | - | To confirm |
+
+Received parts were counted on 17 Dec 2026: 5 of each, enough for 5 boxes.
 
 Power input: the adapter ends in a 2.1 mm barrel plug, but the PCB takes 5 V on a pin header. Use a 2.1 mm female DC jack to screw-terminal adapter, or cut the plug and crimp the wires.
 
